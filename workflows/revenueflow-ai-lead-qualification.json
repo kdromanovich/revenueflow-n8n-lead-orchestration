@@ -731,7 +731,7 @@
           "conditions": [
             {
               "id": "eff115b6-3810-52bc-ad39-d627481f7f8f",
-              "leftValue": "={{ $json.config.demo_mode }}",
+              "leftValue": "={{ $json.config.demo_mode && $json.scoring.tier !== 'cold' }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -834,7 +834,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const base = $('Prepare Personalized Outreach').first().json;\nconst telegram = $input.first().json;\nreturn [{ json: {\n  ...base,\n  approval: base.approval || { required: false, approved: true, raw_status: 'not_required' },\n  delivery: {\n    mode: 'live',\n    email_status: 'sent',\n    sales_alert_status: telegram.ok === false || telegram.error ? 'failed' : 'sent',\n    recipient: base.lead.email\n  }\n} }];"
+        "jsCode": "const base = $('Is Lead HOT?').first().json;\nconst telegram = $input.first().json;\nreturn [{ json: {\n  ...base,\n  approval: base.approval || { required: false, approved: true, raw_status: 'not_required' },\n  delivery: {\n    mode: 'live',\n    email_status: 'sent',\n    sales_alert_status: telegram.ok === false || telegram.error ? 'failed' : 'sent',\n    recipient: base.lead.email\n  }\n} }];"
       },
       "id": "51282280-767d-5aa9-982c-b54b44f17a10",
       "name": "Record HOT Delivery",
@@ -910,7 +910,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const data = $input.first().json;\nreturn [{ json: {\n  ...data,\n  approval: data.approval || { required: false, approved: true, raw_status: 'not_required' },\n  delivery: {\n    mode: 'live',\n    email_status: 'not_sent_cold_nurture',\n    sales_alert_status: 'not_required',\n    nurture_status: 'queued',\n    suggested_follow_up_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()\n  }\n} }];"
+        "jsCode": "const data = $input.first().json;\nif (data.scoring.tier !== 'cold' || data.lead.consent !== true || data.crm.status !== 'success') {\n  throw new Error('COLD handoff requires consent and a successful CRM result');\n}\n// The receiver owns durable acceptance. A successful webhook alone cannot promise delivery.\nconst received = new Date(data.request_meta.received_at);\nreturn [{ json: {\n  ...data,\n  approval: data.approval || { required: false, approved: true, raw_status: 'not_required' },\n  delivery: {\n    mode: data.config.demo_mode ? 'demo' : 'live',\n    email_status: 'not_sent_cold_nurture',\n    sales_alert_status: 'not_required',\n    nurture_status: 'pending_handoff',\n    campaign: 'cold-day7-v1',\n    consent: data.lead.consent,\n    received_at: received.toISOString(),\n    suggested_follow_up_at: new Date(received.getTime() + 7 * 86400000).toISOString()\n  }\n} }];"
       },
       "id": "52866ec8-c702-57ad-8d16-4acb75f77390",
       "name": "Queue COLD Nurture",

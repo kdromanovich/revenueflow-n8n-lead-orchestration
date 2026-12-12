@@ -55,7 +55,7 @@ The URL check is an application-level pre-filter. A live deployment should also 
 | --- | ---: | --- | --- | --- | --- |
 | HOT | `75–100` | Upsert | Required in live mode | After approval | Telegram |
 | WARM | `50–74` | Upsert | Not required | Automatic | Not required |
-| COLD | `0–49` | Upsert | Not required | Not sent | Nurture status queued |
+| COLD | `0–49` | Upsert | Not required | Not sent | Day-seven handoff pending |
 
 ## Failure behavior
 
@@ -80,3 +80,19 @@ n8n global workflow static data stores:
 - daily totals for processed HOT, WARM, COLD, and duplicate events.
 
 This model is intentionally small and should be replaced by an atomic external store in horizontally scaled deployments.
+
+
+## Day-seven sandbox
+
+`Queue COLD Nurture` returns a deadline seven days after intake and marks the action `pending_handoff`. A successful workflow response alone does not imply durable scheduling. Pipe the result into the SQLite companion to persist a job. Only successful COLD demo results with consent, simulated mode and a synthetic `.example` contact are accepted.
+
+| Event | Committed effect |
+| --- | --- |
+| enqueue | First deadline wins for that normalized address in the single campaign. Replays return the existing status. |
+| reply or unsubscribe | Store a stop even if intake arrives later. Cancel a queued job. An unsubscribe takes precedence over a reply. |
+| tick | Up to 100 due jobs per call. Insert each test receipt and set its job to `simulated` in the same transaction. |
+| interrupted tick | Roll back the batch. Another tick can process it. |
+
+A dedicated SQLite file stores SHA-256 contact keys, timestamps, states and simulated receipts addressed to `sandbox@revenueflow.invalid`. The keys are pseudonymous. Use synthetic data only. A write lock serializes workers, so cancellation must commit before delivery to prevent the receipt. Later events do not undo an existing receipt. The CLI clock affects due selection and recorded times. It does not reorder incoming events.
+
+The example is driven by explicit commands. It has no scheduler, mailbox listener or network sender. Live integration would require a durable consumer, a trusted event source for replies and opt-outs, and delivery reconciliation with the chosen provider. SQLite atomicity covers only the local receipt.

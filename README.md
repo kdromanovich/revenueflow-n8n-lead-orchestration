@@ -17,7 +17,7 @@ An n8n workflow for validating inbound B2B leads, enriching company context, cal
 7. Creates or updates the HubSpot contact.
 8. Generates personalized outreach.
 9. Requests manager approval before sending to HOT leads.
-10. Sends WARM outreach automatically and routes COLD leads to nurture.
+10. Sends WARM outreach automatically and prepares COLD follow-ups with a seven-day deadline.
 
 ## Architecture
 
@@ -33,7 +33,7 @@ flowchart TD
     G --> H{"Lead tier"}
     H -->|HOT| I["Manager approval"]
     H -->|WARM| J["Gmail outreach"]
-    H -->|COLD| K["Nurture queue"]
+    H -->|COLD| K["Day-seven handoff"]
     I --> L["Gmail and Telegram"]
     J --> M["Result and metrics"]
     K --> M
@@ -61,6 +61,28 @@ flowchart TD
 4. Inspect **Record Metrics and Return Result**.
 
 The demo uses fictional lead data and simulates CRM, email, approval, and Telegram actions.
+
+## Replay a seven-day follow-up in seconds
+
+Use a fresh temporary database, Node 22+ and Python 3.12. The example runs the exported Code nodes with a fictional lead. It only writes to a SQLite test inbox.
+
+```bash
+workdir=$(mktemp -d)
+db="$workdir/nurture.sqlite"
+node scripts/run-demo-path.mjs --cold-json | python3 scripts/nurture.py --db "$db" enqueue
+python3 scripts/nurture.py --db "$db" --now 2026-01-08T11:59:59Z tick
+python3 scripts/nurture.py --db "$db" --now 2026-01-08T12:00:00Z tick
+python3 scripts/nurture.py --db "$db" --now 2026-01-08T12:00:00Z tick
+python3 scripts/nurture.py --db "$db" show
+```
+
+The three ticks write **0, 1, 0** inbox entries. Repeat on a new database and run the following command after enqueue to see cancellation.
+
+```bash
+python3 scripts/nurture.py --db "$db" --now 2026-01-03T09:00:00Z reply --email maya.chen@asterline.example
+```
+
+The same command accepts `unsubscribe` in place of `reply`. Run `python3 -m unittest discover -s tests -v` to exercise concurrent workers, out-of-order stops and rollback after a simulated failure. See [delivery semantics](docs/ARCHITECTURE.md#day-seven-sandbox).
 
 ## Live configuration
 
